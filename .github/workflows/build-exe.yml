@@ -1,0 +1,66 @@
+name: Build Windows exe
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: python -m pip install ".[optional]" pyinstaller
+
+      - name: Build
+        run: >
+          pyinstaller run_gui.py --name MDDL --onefile --windowed --noconfirm
+          --add-data "mangadex_downloader/fonts;mangadex_downloader/fonts"
+          --add-data "mangadex_downloader/images;mangadex_downloader/images"
+          --add-data "mangadex_downloader/tracker/sql_files;mangadex_downloader/tracker/sql_files"
+          --add-data "mangadex_downloader/tracker/sql_migrations;mangadex_downloader/tracker/sql_migrations"
+          --collect-submodules mangadex_downloader
+
+      - name: Check that the exe starts
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/MDDL.exe -ArgumentList "--selftest" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "Self-test timed out" }
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path selftest.log) { Get-Content selftest.log }
+            throw "Self-test failed with exit code $($p.ExitCode)"
+          }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MDDL-windows
+          path: dist/MDDL.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: MDDL-windows
+
+      - name: Attach the exe to a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" MDDL.exe --repo "$GITHUB_REPOSITORY" --generate-notes
