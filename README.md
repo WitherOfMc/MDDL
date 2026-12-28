@@ -5,12 +5,11 @@ It is a GUI built on [mansuf/mangadex-downloader](https://github.com/mansuf/mang
 
 ## Get the Windows app
 
-Open the **Actions** tab, pick the latest successful **Build Windows exe** run and download
-**MDDL-windows** under *Artifacts*. Unzip it and run `MDDL.exe`. No Python needed.
+Download `MDDL.exe` from the [latest release](https://github.com/WitherOfMc/MDDL/releases/latest) and run it. No Python needed.
 
 The exe is not code-signed, so Windows SmartScreen may warn about it the first time.
 
-Pushing a tag such as `v1.0.0` also publishes the exe on the **Releases** page.
+Every push to `main` publishes a new release.
 
 ## Use
 

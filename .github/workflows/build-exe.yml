@@ -50,7 +50,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Release files are kept until deleted, unlike run artifacts
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -63,4 +64,8 @@ jobs:
       - name: Attach the exe to a GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" MDDL.exe --repo "$GITHUB_REPOSITORY" --generate-notes
+          # A pushed v* tag names the release, otherwise it is numbered by build
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.0.{0}', github.run_number) }}
+        run: >
+          gh release create "$TAG" MDDL.exe --repo "$GITHUB_REPOSITORY"
+          --target "$GITHUB_SHA" --title "MDDL $TAG" --generate-notes
