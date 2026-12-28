@@ -33,9 +33,15 @@ class Cancelled(Exception):
     pass
 
 
+# The file name template as the user configured it, before the GUI changes it
+_user_template = _conf.default_conf["filename_chapter"]
+
+
 def init():
     """Keep settings in memory (never rewrite the user's config file)
     and turn off the terminal progress bars."""
+    global _user_template
+    _user_template = config.filename_chapter
     _conf.no_read = True
     pbm.disabled = True
 
@@ -123,6 +129,36 @@ def pick_preferred(chapters, group):
     return [chapter_id for _, _, chapter_id in picked]
 
 
+def file_name_template(group_last):
+    """The name always includes the group: without it, two groups' versions of
+    one chapter would overwrite or hide each other. A custom setting is kept."""
+    if _user_template != _conf.default_conf["filename_chapter"]:
+        return _user_template
+    if group_last:
+        return "{chapter.simple_name} [{chapter.groups_name}]{file_ext}"
+    return "[{chapter.groups_name}] {chapter.simple_name}{file_ext}"
+
+
+def _without_volume(chapter):
+    if chapter.volume is None:
+        return chapter.simple_name
+    return chapter.simple_name.replace(f"Vol. {chapter.volume} ", "", 1)
+
+
+def remove_volumes(chapters):
+    """Drop "Vol. N" from chapter names, except where a group has the same chapter
+    number in more than one volume. Pass every chapter of the manga, so that a
+    name does not depend on which chapters happen to be ticked."""
+    volumes = {}
+    for c in chapters:
+        volumes.setdefault((c.groups_name, _without_volume(c)), set()).add(c.volume)
+
+    for c in chapters:
+        short = _without_volume(c)
+        if len(volumes[(c.groups_name, short)]) == 1:
+            c._simpl_name = short
+
+
 def _watched_format(fmt_class, cancel, on_page):
     """Subclass a format so we can report page progress and stop between pages"""
 
@@ -154,6 +190,8 @@ def download(
     cancel,
     on_chapter,
     on_page,
+    group_last=False,
+    hide_volume=False,
 ):
     """Download the selected chapters one at a time.
 
@@ -170,10 +208,7 @@ def download(
     folder_name = "{manga.title} (images)" if save_as == "raw" else "{manga.title}"
     config.path = os.path.join(escaped, folder_name)
 
-    # The default file name has no group in it, so two groups' versions of one
-    # chapter would overwrite or hide each other. A custom setting is kept.
-    if config.filename_chapter == _conf.default_conf["filename_chapter"]:
-        config.filename_chapter = "[{chapter.groups_name}] " + config.filename_chapter
+    config.filename_chapter = file_name_template(group_last)
 
     manga = Manga(_id=manga_id)
     blacklisted, tags = check_blacklisted_tags_manga(manga)
@@ -181,6 +216,8 @@ def download(
         raise RuntimeError(f"This manga has blacklisted tags: {tags}")
 
     manga.fetch_chapters(language, all_chapters=True)
+    if hide_volume:
+        remove_volumes(manga.chapters.chapters)
     wanted = set(chapter_ids)
     selected = [c for c in manga.chapters.chapters if c.id in wanted]
 

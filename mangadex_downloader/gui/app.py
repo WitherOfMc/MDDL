@@ -128,6 +128,22 @@ class App:
             options, text="Smaller images", variable=self.data_saver
         ).pack(side="left", padx=8)
 
+        names = ttk.Frame(bottom)
+        names.pack(fill="x", pady=(6, 0))
+        ttk.Label(names, text="File names").pack(side="left")
+        self.group_last = tk.BooleanVar(value=self.settings["group_last"])
+        self.hide_volume = tk.BooleanVar(value=self.settings["hide_volume"])
+        for text, variable in (
+            ("Group after chapter", self.group_last),
+            ("Leave out volume", self.hide_volume),
+        ):
+            ttk.Checkbutton(
+                names, text=text, variable=variable, command=self.change_names
+            ).pack(side="left", padx=(8, 0))
+        self.example = tk.StringVar()
+        ttk.Label(names, textvariable=self.example).pack(side="left", padx=(16, 0))
+        self.show_example()
+
         actions = ttk.Frame(bottom)
         actions.pack(fill="x", pady=6)
         self.download_button = ttk.Button(actions, command=self.download)
@@ -409,7 +425,24 @@ class App:
 
     def save_settings(self):
         folder = self.folder.get().strip()
-        settings.save(folder or self.settings["folder"], self.dark.get())
+        settings.save(
+            {
+                "folder": folder or self.settings["folder"],
+                "dark": self.dark.get(),
+                "group_last": self.group_last.get(),
+                "hide_volume": self.hide_volume.get(),
+            }
+        )
+
+    def show_example(self):
+        name = "Ch. 33" if self.hide_volume.get() else "Vol. 7 Ch. 33"
+        group = "[Akatsuki Scans]"
+        parts = (name, group) if self.group_last.get() else (group, name)
+        self.example.set("Example: " + " ".join(parts))
+
+    def change_names(self):
+        self.show_example()
+        self.save_settings()
 
     def toggle_dark(self):
         self.theme.apply(self.dark.get())
@@ -449,10 +482,15 @@ class App:
             self.save_as.get(),
             self.data_saver.get(),
         )
+        names = {
+            "group_last": self.group_last.get(),
+            "hide_volume": self.hide_volume.get(),
+        }
 
         def job():
             return backend.download(
                 *args,
+                **names,
                 cancel=self.cancel,
                 on_chapter=lambda *a: self.post("chapter", *a),
                 on_page=lambda *a: self.post("page", *a),

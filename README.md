@@ -17,7 +17,9 @@ Every push to `main` publishes a new release.
 2. Tick chapters, or choose a preferred group and press **Tick preferred group**.
 3. Pick a folder and format, then press **Download selected**.
 
-**Dark mode** and the save folder are remembered, in `%APPDATA%\MDDL\settings.json` on Windows.
+**Group after chapter** and **Leave out volume** change how files are named.
+
+**Dark mode**, the file name options and the save folder are remembered, in `%APPDATA%\MDDL\settings.json` on Windows.
 
 ## Run from source
 
