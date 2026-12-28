@@ -5,11 +5,12 @@ import sys
 
 def selftest():
     """Check that the packaged app has everything it needs, without any network"""
+    import os
     import tempfile
     import tkinter as tk
     from pathlib import Path
 
-    from mangadex_downloader.gui import backend
+    from mangadex_downloader.gui import backend, settings
     from mangadex_downloader.gui.app import App
     from mangadex_downloader.tracker import get_tracker
 
@@ -18,13 +19,22 @@ def selftest():
     formats = backend.available_formats()
     assert formats == ["cbz", "raw", "pdf", "epub", "cb7"], formats
 
-    root = tk.Tk()
-    App(root)
-    root.update()
-    root.destroy()
+    folder = Path(tempfile.mkdtemp())
+    os.environ["MDDL_SETTINGS"] = str(folder / "settings.json")
+
+    # Both themes, and the choice must survive a restart
+    for dark in (True, False):
+        root = tk.Tk()
+        app = App(root)
+        app.dark.set(not dark)
+        app.toggle_dark()
+        app.dark.set(dark)
+        app.toggle_dark()
+        root.update()
+        app.close()
+        assert settings.load()["dark"] is dark
 
     # Needs the bundled SQL files and migration modules
-    folder = Path(tempfile.mkdtemp())
     for name in formats:
         get_tracker(name, folder)
 

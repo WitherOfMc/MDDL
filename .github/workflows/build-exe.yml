@@ -27,6 +27,9 @@ jobs:
       - name: Build
         run: >
           pyinstaller run_gui.py --name MDDL --onefile --windowed --noconfirm
+          --icon mangadex_downloader/gui/icon.ico
+          --add-data "mangadex_downloader/gui/icon.ico;mangadex_downloader/gui"
+          --add-data "mangadex_downloader/gui/icon.png;mangadex_downloader/gui"
           --add-data "mangadex_downloader/fonts;mangadex_downloader/fonts"
           --add-data "mangadex_downloader/images;mangadex_downloader/images"
           --add-data "mangadex_downloader/tracker/sql_files;mangadex_downloader/tracker/sql_files"

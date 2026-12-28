@@ -7,10 +7,10 @@ import sys
 import threading
 import tkinter as tk
 from collections import Counter
-from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import backend
+from . import backend, settings
+from .theme import Theme, set_icon
 
 CHECKED, UNCHECKED = "\u2611", "\u2610"
 
@@ -39,14 +39,18 @@ class App:
         self.search_request = 0
         self.chapter_request = 0
         self.downloading = False
+        self.settings = settings.load()
 
         root.title("MangaDex Downloader")
+        set_icon(root)
         root.geometry("1100x700")
         root.minsize(900, 560)
         root.protocol("WM_DELETE_WINDOW", self.close)
 
         self._build()
         self._update_buttons()
+        self.theme = Theme(root, [self.log], self.comboboxes)
+        self.theme.apply(self.dark.get())
 
         log = logging.getLogger("mangadex_downloader")
         log.setLevel(logging.INFO)
@@ -57,6 +61,7 @@ class App:
     # Layout
 
     def _build(self):
+        self.comboboxes = []
         top = ttk.Frame(self.root, padding=8)
         top.pack(fill="x")
 
@@ -75,6 +80,7 @@ class App:
             width=20,
         )
         combo.pack(side="left", padx=6)
+        self.comboboxes.append(combo)
         combo.bind("<<ComboboxSelected>>", lambda e: self.load_chapters())
 
         self.adult = tk.BooleanVar()
@@ -84,11 +90,15 @@ class App:
         self.search_button = ttk.Button(top, text="Search", command=self.search)
         self.search_button.pack(side="left")
 
-        ttk.Label(
-            self.root,
-            text="Type a title, or paste a mangadex.org/title/... link",
-            padding=(8, 0),
-        ).pack(anchor="w")
+        hint = ttk.Frame(self.root, padding=(8, 0))
+        hint.pack(fill="x")
+        ttk.Label(hint, text="Type a title, or paste a mangadex.org/title/... link").pack(
+            side="left"
+        )
+        self.dark = tk.BooleanVar(value=self.settings["dark"])
+        ttk.Checkbutton(
+            hint, text="Dark mode", variable=self.dark, command=self.toggle_dark
+        ).pack(side="right")
 
         # Bottom widgets are packed before the lists so they never get squeezed out
         bottom = ttk.Frame(self.root, padding=8)
@@ -97,20 +107,22 @@ class App:
         options = ttk.Frame(bottom)
         options.pack(fill="x")
         ttk.Label(options, text="Save to").pack(side="left")
-        self.folder = tk.StringVar(value=str(Path.home() / "MangaDex"))
-        ttk.Entry(options, textvariable=self.folder).pack(
-            side="left", fill="x", expand=True, padx=6
-        )
+        self.folder = tk.StringVar(value=self.settings["folder"])
+        folder_entry = ttk.Entry(options, textvariable=self.folder)
+        folder_entry.pack(side="left", fill="x", expand=True, padx=6)
+        folder_entry.bind("<FocusOut>", lambda e: self.save_settings())
         ttk.Button(options, text="Browse...", command=self.browse).pack(side="left")
         ttk.Label(options, text="Format").pack(side="left", padx=(12, 4))
         self.save_as = tk.StringVar(value="cbz")
-        ttk.Combobox(
+        format_box = ttk.Combobox(
             options,
             textvariable=self.save_as,
             values=backend.available_formats(),
             state="readonly",
             width=6,
-        ).pack(side="left")
+        )
+        format_box.pack(side="left")
+        self.comboboxes.append(format_box)
         self.data_saver = tk.BooleanVar()
         ttk.Checkbutton(
             options, text="Smaller images", variable=self.data_saver
@@ -158,6 +170,7 @@ class App:
             preferred, textvariable=self.group, state="readonly", width=32
         )
         self.group_box.pack(side="left", padx=4)
+        self.comboboxes.append(self.group_box)
         ttk.Button(
             preferred, text="Tick preferred group", command=self.select_preferred
         ).pack(side="left")
@@ -222,7 +235,7 @@ class App:
             elif kind == "page":
                 self.page_progress(*args)
 
-        self.root.after(100, self._poll)
+        self.poll_id = self.root.after(100, self._poll)
 
     def write_log(self, text):
         self.log.configure(state="normal")
@@ -392,6 +405,15 @@ class App:
         folder = filedialog.askdirectory(initialdir=self.folder.get())
         if folder:
             self.folder.set(folder)
+            self.save_settings()
+
+    def save_settings(self):
+        folder = self.folder.get().strip()
+        settings.save(folder or self.settings["folder"], self.dark.get())
+
+    def toggle_dark(self):
+        self.theme.apply(self.dark.get())
+        self.save_settings()
 
     def _update_buttons(self):
         count = len(self.checked)
@@ -410,6 +432,7 @@ class App:
             messagebox.showerror("No folder", "Choose a folder to save into.")
             return
 
+        self.save_settings()
         self.downloading = True
         self.cancel.clear()
         self._update_buttons()
@@ -477,7 +500,9 @@ class App:
             "Quit", "A download is running. Quit anyway?"
         ):
             return
+        self.save_settings()
         self.cancel.set()
+        self.root.after_cancel(self.poll_id)
         self.root.destroy()
 
 
